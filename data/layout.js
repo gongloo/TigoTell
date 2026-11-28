@@ -1391,9 +1391,10 @@ function multiPanelControls(panels) {
   const rotLbl = document.createElement('label');
   const rotEl = input('number', sameR ? baseR : '', (v) => {
     if (!rotSession) {
+      const curR = panels[0].r || 0;
       rotSession = {
-        uniform: sameR,
-        baseR,
+        uniform: panels.every((p) => (p.r || 0) === curR),
+        baseR: curR,
         center: selectionCenter(panels),
         snap: panels.map((p) => ({ p, x: p.x, y: p.y, r: p.r || 0 })),
       };
