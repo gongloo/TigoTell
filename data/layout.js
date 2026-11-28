@@ -804,6 +804,13 @@ function wrapAngle180(deg) {
   return a || undefined;
 }
 
+function wrapInputAngle180(v) {
+  if (v >= -180 && v <= 180) return v;
+  let a = ((v % 360) + 360) % 360;
+  if (a > 180) a -= 360;
+  return a;
+}
+
 function rotateElsAround(els, deg, center) {
   for (const e of els) {
     if (e.t === 'p' || e.t === 'r') {
@@ -1198,7 +1205,7 @@ function input(type, value, onChange, attrs = {}) {
     if (type === 'number' && (el.value === '' || Number.isNaN(Number(el.value)))) return;
     // One undo step per editing session of a field.
     if (!saved) { checkpoint(); saved = true; }
-    onChange(type === 'checkbox' ? el.checked : type === 'number' ? Number(el.value) : el.value);
+    onChange(type === 'checkbox' ? el.checked : type === 'number' ? Number(el.value) : el.value, el);
     render();
     renderModules();
   };
@@ -1395,8 +1402,9 @@ function multiPanelControls(panels) {
 
   let rotSession = null;
   const rotLbl = document.createElement('label');
-  const rotEl = input('number', sameR ? baseR : '', (v) => {
-    const target = Math.max(-180, Math.min(180, v));
+  const rotEl = input('number', sameR ? baseR : '', (v, el) => {
+    const target = wrapInputAngle180(v);
+    if (target !== v) el.value = target;
     if (!rotSession) {
       const curR = panels[0].r || 0;
       rotSession = {
@@ -1415,7 +1423,7 @@ function multiPanelControls(panels) {
       rotateElsAround(panels, target - rotSession.baseR, rotSession.center);
     }
     for (const p of panels) p.r = target || undefined;
-  }, { step: 15, min: -180, max: 180, ...(sameR ? {} : { placeholder: 'Mixed' }) });
+  }, { step: 15, ...(sameR ? {} : { placeholder: 'Mixed' }) });
   rotEl.addEventListener('change', () => { rotSession = null; });
   rotLbl.append('Rotation (°)', rotEl);
   geom.append(rotLbl);
@@ -1437,7 +1445,11 @@ function geometryFields(e) {
   }
   if (e.t !== 'l') {
     const l = document.createElement('label');
-    l.append('Rotation (°)', input('number', e.r || 0, (v) => { e.r = Math.max(-180, Math.min(180, v)) || undefined; }, { step: 15, min: -180, max: 180 }));
+    l.append('Rotation (°)', input('number', e.r || 0, (v, el) => {
+      const target = wrapInputAngle180(v);
+      if (target !== v) el.value = target;
+      e.r = target || undefined;
+    }, { step: 15 }));
     grid.append(l);
   }
   return grid;
