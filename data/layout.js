@@ -798,6 +798,12 @@ function selectionCenter(els) {
   return { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
 }
 
+function wrapAngle180(deg) {
+  let a = ((deg % 360) + 360) % 360;
+  if (a > 180) a -= 360;
+  return a || undefined;
+}
+
 function rotateElsAround(els, deg, center) {
   for (const e of els) {
     if (e.t === 'p' || e.t === 'r') {
@@ -811,7 +817,7 @@ function rotateElsAround(els, deg, center) {
       e.x = Math.round(nc.x);
       e.y = Math.round(nc.y);
     }
-    e.r = (((e.r || 0) + deg) % 360 + 360) % 360 || undefined;
+    e.r = wrapAngle180((e.r || 0) + deg);
   }
 }
 
@@ -821,7 +827,7 @@ function rotateSelected(deg) {
   checkpoint();
   if (els.length === 1) {
     const e = els[0];
-    e.r = (((e.r || 0) + deg) % 360 + 360) % 360 || undefined;
+    e.r = wrapAngle180((e.r || 0) + deg);
   } else {
     rotateElsAround(els, deg, selectionCenter(els));
   }
@@ -1390,6 +1396,7 @@ function multiPanelControls(panels) {
   let rotSession = null;
   const rotLbl = document.createElement('label');
   const rotEl = input('number', sameR ? baseR : '', (v) => {
+    const target = Math.max(-180, Math.min(180, v));
     if (!rotSession) {
       const curR = panels[0].r || 0;
       rotSession = {
@@ -1405,12 +1412,10 @@ function multiPanelControls(panels) {
         s.p.y = s.y;
         s.p.r = s.r || undefined;
       }
-      rotateElsAround(panels, v - rotSession.baseR, rotSession.center);
-    } else {
-      const norm = ((v % 360) + 360) % 360 || undefined;
-      for (const p of panels) p.r = norm;
+      rotateElsAround(panels, target - rotSession.baseR, rotSession.center);
     }
-  }, { step: 15, ...(sameR ? {} : { placeholder: 'Mixed' }) });
+    for (const p of panels) p.r = target || undefined;
+  }, { step: 15, min: -180, max: 180, ...(sameR ? {} : { placeholder: 'Mixed' }) });
   rotEl.addEventListener('change', () => { rotSession = null; });
   rotLbl.append('Rotation (°)', rotEl);
   geom.append(rotLbl);
@@ -1432,7 +1437,7 @@ function geometryFields(e) {
   }
   if (e.t !== 'l') {
     const l = document.createElement('label');
-    l.append('Rotation (°)', input('number', e.r || 0, (v) => { e.r = ((v % 360) + 360) % 360 || undefined; }, { step: 15 }));
+    l.append('Rotation (°)', input('number', e.r || 0, (v) => { e.r = Math.max(-180, Math.min(180, v)) || undefined; }, { step: 15, min: -180, max: 180 }));
     grid.append(l);
   }
   return grid;

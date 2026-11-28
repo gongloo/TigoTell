@@ -54,6 +54,7 @@
     .btn {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 0.4rem;
       padding: 0.45rem 0.9rem;
       border-radius: 0.5rem;
@@ -99,6 +100,8 @@
     .btn svg {
       width: 1.1rem;
       height: 1.1rem;
+      display: block;
+      flex-shrink: 0;
       fill: none;
       stroke: currentColor;
       stroke-width: 2;
@@ -139,12 +142,8 @@
       cursor: pointer;
     }
 
-    .edit-only {
+    body:not(.editing) .edit-only {
       display: none !important;
-    }
-
-    body.editing .edit-only {
-      display: revert !important;
     }
 
     body.editing .view-only {
