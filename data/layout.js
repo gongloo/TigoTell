@@ -775,11 +775,56 @@ function reorderSelected(toFront) {
   changed();
 }
 
+function selectionCenter(els) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const e of els) {
+    if (e.t === 'p' || e.t === 'r') {
+      const cx = e.x + e.w / 2;
+      const cy = e.y + e.h / 2;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const pt = rotatePoint(cx + (sx * e.w) / 2, cy + (sy * e.h) / 2, cx, cy, e.r || 0);
+        if (pt.x < minX) minX = pt.x;
+        if (pt.y < minY) minY = pt.y;
+        if (pt.x > maxX) maxX = pt.x;
+        if (pt.y > maxY) maxY = pt.y;
+      }
+    } else if (e.t === 'x') {
+      if (e.x < minX) minX = e.x;
+      if (e.y < minY) minY = e.y;
+      if (e.x > maxX) maxX = e.x;
+      if (e.y > maxY) maxY = e.y;
+    }
+  }
+  return { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+}
+
+function rotateElsAround(els, deg, center) {
+  for (const e of els) {
+    if (e.t === 'p' || e.t === 'r') {
+      const cx = e.x + e.w / 2;
+      const cy = e.y + e.h / 2;
+      const nc = rotatePoint(cx, cy, center.x, center.y, deg);
+      e.x = Math.round(nc.x - e.w / 2);
+      e.y = Math.round(nc.y - e.h / 2);
+    } else if (e.t === 'x') {
+      const nc = rotatePoint(e.x, e.y, center.x, center.y, deg);
+      e.x = Math.round(nc.x);
+      e.y = Math.round(nc.y);
+    }
+    e.r = (((e.r || 0) + deg) % 360 + 360) % 360 || undefined;
+  }
+}
+
 function rotateSelected(deg) {
   const els = selectedEls().filter((e) => e.t !== 'l');
   if (!els.length) return;
   checkpoint();
-  for (const e of els) e.r = (((e.r || 0) + deg) % 360 + 360) % 360 || undefined;
+  if (els.length === 1) {
+    const e = els[0];
+    e.r = (((e.r || 0) + deg) % 360 + 360) % 360 || undefined;
+  } else {
+    rotateElsAround(els, deg, selectionCenter(els));
+  }
   changed();
 }
 
@@ -1172,6 +1217,207 @@ function selectEl(options, value, onChange) {
   return sel;
 }
 
+function clusterCoords(values, tol = 2) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const clusters = [];
+  for (const v of sorted) {
+    const last = clusters[clusters.length - 1];
+    if (!last || v - last.anchor > tol) {
+      clusters.push({ anchor: v, sum: v, count: 1, mean: v });
+    } else {
+      last.sum += v;
+      last.count += 1;
+      last.mean = last.sum / last.count;
+    }
+  }
+  return clusters.map((c) => c.mean);
+}
+
+function gridAxisIndices(coords, size, tol = 2) {
+  if (coords.length <= 1) return { pitch: size, indices: coords.map(() => 0) };
+  let minStep = Infinity;
+  for (let i = 1; i < coords.length; i++) {
+    const d = coords[i] - coords[i - 1];
+    if (d < minStep) minStep = d;
+  }
+  if (minStep < size - tol || minStep <= 0) return null;
+  const indices = [];
+  for (const c of coords) {
+    const idx = Math.round((c - coords[0]) / minStep);
+    if (Math.abs((c - coords[0]) - idx * minStep) > tol) return null;
+    indices.push(idx);
+  }
+  return { pitch: minStep, indices };
+}
+
+function detectPanelGrid(panels) {
+  if (panels.length < 2) return null;
+  const r = panels[0].r || 0;
+  const w = panels[0].w;
+  const h = panels[0].h;
+  if (!panels.every((p) => Math.abs((p.r || 0) - r) < 0.1 && Math.abs(p.w - w) <= 1 && Math.abs(p.h - h) <= 1)) {
+    return null;
+  }
+  const ox = panels[0].x + w / 2;
+  const oy = panels[0].y + h / 2;
+  const local = panels.map((p) => {
+    const u = rotatePoint(p.x + p.w / 2, p.y + p.h / 2, ox, oy, -r);
+    return { p, lx: u.x - p.w / 2, ly: u.y - p.h / 2 };
+  });
+  const cols = clusterCoords(local.map((m) => m.lx));
+  const rows = clusterCoords(local.map((m) => m.ly));
+  const colAxis = gridAxisIndices(cols, w);
+  const rowAxis = gridAxisIndices(rows, h);
+  if (!colAxis || !rowAxis) return null;
+
+  const findClusterIdx = (val, arr) => arr.findIndex((c) => Math.abs(val - c) <= 2);
+  const seen = new Set();
+  const cells = [];
+  for (const item of local) {
+    const ci = findClusterIdx(item.lx, cols);
+    const ri = findClusterIdx(item.ly, rows);
+    if (ci < 0 || ri < 0) return null;
+    const colIdx = colAxis.indices[ci];
+    const rowIdx = rowAxis.indices[ri];
+    const key = `${colIdx},${rowIdx}`;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    cells.push({ p: item.p, colIdx, rowIdx });
+  }
+  return {
+    ox, oy, r, w, h,
+    x0: cols[0],
+    y0: rows[0],
+    gapX: cols.length >= 2 ? colAxis.pitch - w : 0,
+    gapY: rows.length >= 2 ? rowAxis.pitch - h : 0,
+    cells,
+  };
+}
+
+function applyGridSize(grid, newW, newH) {
+  const pitchX = newW + grid.gapX;
+  const pitchY = newH + grid.gapY;
+  for (const { p, colIdx, rowIdx } of grid.cells) {
+    const lx = grid.x0 + colIdx * pitchX;
+    const ly = grid.y0 + rowIdx * pitchY;
+    const wc = rotatePoint(lx + newW / 2, ly + newH / 2, grid.ox, grid.oy, grid.r);
+    p.w = newW;
+    p.h = newH;
+    p.x = Math.round(wc.x - newW / 2);
+    p.y = Math.round(wc.y - newH / 2);
+  }
+}
+
+function multiPanelControls(panels) {
+  const frag = document.createDocumentFragment();
+  const allPortrait = panels.every((p) => p.w <= p.h);
+  const allLandscape = panels.every((p) => p.w > p.h);
+
+  const applyOrientation = (targetLandscape) => {
+    checkpoint();
+    const grid = detectPanelGrid(panels);
+    if (grid && (allPortrait || allLandscape)) {
+      applyGridSize(grid, grid.h, grid.w);
+    } else {
+      for (const p of panels) {
+        const isLandscape = p.w > p.h;
+        if (targetLandscape === null || isLandscape !== targetLandscape) {
+          const cx = p.x + p.w / 2;
+          const cy = p.y + p.h / 2;
+          [p.w, p.h] = [p.h, p.w];
+          p.x = Math.round(cx - p.w / 2);
+          p.y = Math.round(cy - p.h / 2);
+        }
+      }
+    }
+    changed();
+  };
+
+  if (allPortrait || allLandscape) {
+    const orient = document.createElement('button');
+    orient.className = 'btn';
+    orient.type = 'button';
+    orient.textContent = allPortrait ? 'Switch to landscape' : 'Switch to portrait';
+    orient.style.marginBottom = '0.9rem';
+    orient.onclick = () => applyOrientation(null);
+    frag.append(orient);
+  } else {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:0.4rem;margin-bottom:0.9rem;';
+    for (const [label, target] of [['All portrait', false], ['All landscape', true]]) {
+      const b = document.createElement('button');
+      b.className = 'btn';
+      b.type = 'button';
+      b.textContent = label;
+      b.onclick = () => applyOrientation(target);
+      row.append(b);
+    }
+    frag.append(row);
+  }
+
+  const sameW = panels.every((p) => p.w === panels[0].w);
+  const sameH = panels.every((p) => p.h === panels[0].h);
+  const baseR = panels[0].r || 0;
+  const sameR = panels.every((p) => (p.r || 0) === baseR);
+
+  const geom = document.createElement('div');
+  geom.className = 'grid4';
+
+  const makeSizeInput = (key, labelText, same, initialVal) => {
+    let session = null;
+    const lbl = document.createElement('label');
+    const el = input('number', same ? initialVal : '', (v) => {
+      if (!session) {
+        session = { grid: detectPanelGrid(panels) };
+      }
+      const next = Math.max(GRID, v);
+      if (session.grid) {
+        applyGridSize(session.grid, key === 'w' ? next : session.grid.w, key === 'h' ? next : session.grid.h);
+      } else {
+        for (const p of panels) p[key] = next;
+      }
+    }, { step: GRID, min: GRID, ...(same ? {} : { placeholder: 'Mixed' }) });
+    el.addEventListener('change', () => { session = null; });
+    lbl.append(labelText, el);
+    return lbl;
+  };
+
+  geom.append(
+    makeSizeInput('w', 'Width', sameW, panels[0].w),
+    makeSizeInput('h', 'Height', sameH, panels[0].h),
+  );
+
+  let rotSession = null;
+  const rotLbl = document.createElement('label');
+  const rotEl = input('number', sameR ? baseR : '', (v) => {
+    if (!rotSession) {
+      rotSession = {
+        uniform: sameR,
+        baseR,
+        center: selectionCenter(panels),
+        snap: panels.map((p) => ({ p, x: p.x, y: p.y, r: p.r || 0 })),
+      };
+    }
+    if (rotSession.uniform) {
+      for (const s of rotSession.snap) {
+        s.p.x = s.x;
+        s.p.y = s.y;
+        s.p.r = s.r || undefined;
+      }
+      rotateElsAround(panels, v - rotSession.baseR, rotSession.center);
+    } else {
+      const norm = ((v % 360) + 360) % 360 || undefined;
+      for (const p of panels) p.r = norm;
+    }
+  }, { step: 15, ...(sameR ? {} : { placeholder: 'Mixed' }) });
+  rotEl.addEventListener('change', () => { rotSession = null; });
+  rotLbl.append('Rotation (°)', rotEl);
+  geom.append(rotLbl);
+
+  frag.append(geom);
+  return frag;
+}
+
 function geometryFields(e) {
   const grid = document.createElement('div');
   grid.className = 'grid4';
@@ -1300,7 +1546,7 @@ function renderProps() {
       p.className = 'muted';
       p.textContent = `${panels.length} panels, ${panels.filter((e) => e.n !== undefined).length} linked to a module.`;
       p.style.marginBottom = '0.9rem';
-      pane.append(p, field('String for selected panels', stringSelect(panels)));
+      pane.append(p, field('String for selected panels', stringSelect(panels)), multiPanelControls(panels));
     }
     pane.append(actionsRow());
     return;
