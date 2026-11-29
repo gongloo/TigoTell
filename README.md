@@ -54,6 +54,7 @@ Non-intrusively monitors communication between Tigo Cloud Connect Advanced (CCA)
 
 - [pioarduino](https://github.com/pioarduino/platform-espressif32) Core (CLI) or VSCode IDE extension.
 - _(Optional)_ An **InfluxDB** and/or **Telegraf** instance (configured to receive UDP datagrams) if you wish to record time-series metrics.
+- _(Optional)_ An **MQTT Broker** if you wish to publish data via MQTT, e.g. for Home Assistant.
 
 ## 🚀 Getting Started
 
