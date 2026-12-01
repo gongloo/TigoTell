@@ -31,7 +31,8 @@
 #include <nvs.h>
 
 // Increase to help prevent overflow (CRC errors result).
-constexpr size_t kRxBufferSize = 1024;
+// At 38400 baud (3840 B/s), 4096 bytes provides ~1.06 s of headroom.
+constexpr size_t kRxBufferSize = 4096;
 
 AsyncUDP udp;
 TigoParser parser;
@@ -542,6 +543,25 @@ takeUpload(AsyncWebServerRequest *request, OnTooLarge &&onTooLarge) {
   return upload;
 }
 
+// Serialize JSON into a pre-sized buffer and stream it without AsyncResponseStream's
+// per-write cbuf::resize() overhead (which stalls async_tcp for hundreds of ms on
+// payloads larger than RESPONSE_STREAM_BUFFER_SIZE).
+void sendJson(AsyncWebServerRequest *request, const JsonDocument &doc) {
+  auto body = std::make_shared<std::string>();
+  body->reserve(measureJson(doc));
+  serializeJson(doc, *body);
+  size_t total = body->size();
+  request->send(
+      "application/json", total,
+      [body](uint8_t *buffer, size_t maxLen, size_t index) -> size_t {
+        if (index >= body->size())
+          return 0;
+        size_t n = std::min(maxLen, body->size() - index);
+        memcpy(buffer, body->data() + index, n);
+        return n;
+      });
+}
+
 void setup() {
   health::begin();
   loadSettings();
@@ -601,6 +621,23 @@ void setup() {
     JsonDocument doc;
     JsonObject root = doc.to<JsonObject>();
 
+    // Platform/Software Info (does not require dataMutex)
+    root["version"] = VERSION;
+    root["fs_version"] = fsVersion;
+    root["build_timestamp"] = BUILD_TIMESTAMP;
+    root["uptime_ms"] = esp_timer_get_time() / 1000;
+
+    JsonObject jsonSys = root["system"].to<JsonObject>();
+    health::toJson(jsonSys);
+    nvs_stats_t nvsStats = {};
+    if (nvs_get_stats(NULL, &nvsStats) == ESP_OK)
+      jsonSys["nvs_free_entries"] = nvsStats.available_entries;
+
+    JsonObject jsonMqtt = root["mqtt"].to<JsonObject>();
+    jsonMqtt["enabled"] = mqtt.isEnabled();
+    jsonMqtt["connected"] = mqtt.isConnected();
+    jsonMqtt["published"] = mqtt.publishedCount();
+
     {
       std::lock_guard<std::mutex> lock(dataMutex);
 
@@ -613,23 +650,6 @@ void setup() {
       jsonStats["announce_count"] = stats.announceCount;
       jsonStats["nodetable_count"] = stats.nodeTableCount;
       jsonStats["management_count"] = stats.managementCount;
-
-      // Platform/Software Info
-      root["version"] = VERSION;
-      root["fs_version"] = fsVersion;
-      root["build_timestamp"] = BUILD_TIMESTAMP;
-      root["uptime_ms"] = esp_timer_get_time() / 1000;
-
-      JsonObject jsonSys = root["system"].to<JsonObject>();
-      health::toJson(jsonSys);
-      nvs_stats_t nvsStats = {};
-      if (nvs_get_stats(NULL, &nvsStats) == ESP_OK)
-        jsonSys["nvs_free_entries"] = nvsStats.available_entries;
-
-      JsonObject jsonMqtt = root["mqtt"].to<JsonObject>();
-      jsonMqtt["enabled"] = mqtt.isEnabled();
-      jsonMqtt["connected"] = mqtt.isConnected();
-      jsonMqtt["published"] = mqtt.publishedCount();
 
       // Power Data (Latest Metrics)
       JsonArray powerNodes = root["power"].to<JsonArray>();
@@ -681,10 +701,7 @@ void setup() {
       }
     }
 
-    AsyncResponseStream *response =
-        request->beginResponseStream("application/json");
-    serializeJson(doc, *response);
-    request->send(response);
+    sendJson(request, doc);
   });
 
   // Config GET endpoint
@@ -714,10 +731,7 @@ void setup() {
     doc["mqttDiscovery"] = cfg.mqttDiscovery;
     doc["otaEnabled"] = isElegantOtaStarted;
 
-    AsyncResponseStream *response =
-        request->beginResponseStream("application/json");
-    serializeJson(doc, *response);
-    request->send(response);
+    sendJson(request, doc);
   });
 
   // Config POST endpoint
@@ -946,10 +960,7 @@ void setup() {
     }
     ota.freeRelease(release);
 
-    AsyncResponseStream *response =
-        request->beginResponseStream("application/json");
-    serializeJson(doc, *response);
-    request->send(response);
+    sendJson(request, doc);
   });
 
   server.on("/api/update/execute", HTTP_POST,
