@@ -254,7 +254,7 @@ async function fetchLive() {
         rssi: p.rssi,
         duty_cycle: p.duty_cycle,
         gateway: p.gateway,
-        power: p.voltage_out * p.current_in,
+        power: p.voltage_in * p.current_in,
         age_s: Math.round(age / 1000),
         fresh,
       });

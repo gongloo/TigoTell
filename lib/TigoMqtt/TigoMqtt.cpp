@@ -250,7 +250,7 @@ void TigoMqttPublisher::publish(const MqttPublishSnapshot &snap,
 
   float totalPower = 0;
   for (const auto &n : snap.nodes) {
-    float power = n.voltage_out * n.current_in;
+    float power = n.voltage_in * n.current_in;
     totalPower += power;
 
     JsonDocument doc;
