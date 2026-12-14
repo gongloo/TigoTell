@@ -587,7 +587,7 @@
           const lastUpdated = p.last_updated ? p.last_updated : 0;
           const ageSeconds = (data.uptime_ms - lastUpdated) / 1000;
           const isStale = ageSeconds > 60; // Stale if older than 60s
-          const watts = p.voltage_out * p.current_in;
+          const watts = p.voltage_in * p.current_in;
 
           if (!isStale) {
             totalWattage += watts;

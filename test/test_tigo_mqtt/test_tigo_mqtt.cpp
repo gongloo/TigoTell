@@ -444,11 +444,13 @@ TEST(TigoMqttTest, TelemetryPayloadsPublishModulesStatsAndTaps) {
   snap.stats.nodeTableCount = 5;
 
   MqttNodeSnapshot n1 = makeNode(10, 0x0010, "4-ABC123");
-  n1.voltage_out = 40.0f;
-  n1.current_in = 5.0f; // power = 200.0
+  n1.voltage_in = 40.0f;
+  n1.voltage_out = 38.5f;
+  n1.current_in = 5.0f; // power = voltage_in * current_in = 200.0
   MqttNodeSnapshot n2 = makeNode(11, 0x0011, "");
-  n2.voltage_out = 30.0f;
-  n2.current_in = 4.0f; // power = 120.0
+  n2.voltage_in = 30.0f;
+  n2.voltage_out = 12.0f; // optimizer regulating down; must not affect power
+  n2.current_in = 4.0f;   // power = 120.0
   snap.nodes = {n1, n2};
 
   TigoGatewayStatus unseenUnpolled;
@@ -478,8 +480,8 @@ TEST(TigoMqttTest, TelemetryPayloadsPublishModulesStatsAndTaps) {
   EXPECT_EQ(n1Doc["address"].as<uint16_t>(), 0x0010);
   EXPECT_EQ(n1Doc["barcode"].as<std::string>(), "4-ABC123");
   EXPECT_FLOAT_EQ(n1Doc["power"].as<float>(), 200.0f);
-  EXPECT_FLOAT_EQ(n1Doc["voltage_in"].as<float>(), 38.5f);
-  EXPECT_FLOAT_EQ(n1Doc["voltage_out"].as<float>(), 40.0f);
+  EXPECT_FLOAT_EQ(n1Doc["voltage_in"].as<float>(), 40.0f);
+  EXPECT_FLOAT_EQ(n1Doc["voltage_out"].as<float>(), 38.5f);
   EXPECT_FLOAT_EQ(n1Doc["current_in"].as<float>(), 5.0f);
   EXPECT_FLOAT_EQ(n1Doc["temperature"].as<float>(), 41.2f);
   EXPECT_EQ(n1Doc["duty_cycle"].as<uint8_t>(), 92);

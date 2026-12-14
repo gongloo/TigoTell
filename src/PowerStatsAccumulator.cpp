@@ -7,7 +7,7 @@
 PowerStatsAccumulator::PowerStatsAccumulator() { reset(); }
 
 void PowerStatsAccumulator::add(const TigoPowerFrame *frame) {
-  float w = frame->voltage_out * frame->current_in;
+  float w = frame->voltage_in * frame->current_in;
 
   vin_sum += frame->voltage_in;
   vin_min = std::min(vin_min, frame->voltage_in);

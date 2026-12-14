@@ -244,7 +244,7 @@ TEST(TigoParserTest, PowerDataDeserializationAndFormatting) {
             "Addr:1234 ID:0042 Vin:35.00 Vout:34.50 I:8.00 T:25.5");
   EXPECT_EQ(power->toInfluxLineProtocol("tigo"),
             "tigo,addr=1234,node_id=0066 "
-            "vin=35,vout=34.5,amp=8,watt=276,temp=25.5,rssi=185,duty=200");
+            "vin=35,vout=34.5,amp=8,watt=280,temp=25.5,rssi=185,duty=200");
 
   const auto &stats = parser.getStatistics();
   EXPECT_EQ(stats.totalPhysicalFrames, 1u);

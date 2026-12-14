@@ -26,7 +26,7 @@ TigoPowerFrame::toInfluxLineProtocol(const std::string &measurementName) const {
   ss << "vin=" << voltage_in << ",";
   ss << "vout=" << voltage_out << ",";
   ss << "amp=" << current_in << ",";
-  ss << "watt=" << (voltage_out * current_in) << ",";
+  ss << "watt=" << (voltage_in * current_in) << ",";
   ss << "temp=" << temperature << ",";
   ss << "rssi=" << rssi << ",";
   ss << "duty=" << (int)duty_cycle;
