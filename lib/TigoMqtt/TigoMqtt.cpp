@@ -34,8 +34,12 @@ bool sendHaDiscovery(JsonDocument &doc, const std::string &objectId,
   origin["url"] = cfg.repoUrl;
   doc["stat_t"] = cfg.topic + "/" + stateSubTopic;
   doc["avty_t"] = cfg.topic + "/status";
-  // Values without update for this long show as unavailable in HA.
-  doc["exp_aft"] = 3 * cfg.interval + 60;
+  // Values without update for this long show as unavailable in HA. HA's
+  // device discovery only accepts expire_after per component, not at the top
+  // level.
+  int expireAfter = 3 * cfg.interval + 60;
+  for (JsonPair kv : doc["cmps"].as<JsonObject>())
+    kv.value()["exp_aft"] = expireAfter;
 
   std::string payload;
   serializeJson(doc, payload);

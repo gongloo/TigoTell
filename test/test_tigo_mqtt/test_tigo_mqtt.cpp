@@ -288,7 +288,8 @@ TEST(TigoMqttTest, SystemNodeAndTapDiscoverySchemas) {
             "https://github.com/example/TigoTell");
   EXPECT_EQ(sysDoc["stat_t"].as<std::string>(), "solar/tigo/stats");
   EXPECT_EQ(sysDoc["avty_t"].as<std::string>(), "solar/tigo/status");
-  EXPECT_EQ(sysDoc["exp_aft"].as<int>(), 3 * 30 + 60);
+  // expire_after is only valid per component in HA device discovery.
+  EXPECT_TRUE(sysDoc["exp_aft"].isNull());
   EXPECT_EQ(sysDoc["dev"]["ids"].as<std::string>(), "tigotell_aabbcc");
   EXPECT_EQ(sysDoc["dev"]["name"].as<std::string>(), "TigoTell-Lab");
   EXPECT_EQ(sysDoc["dev"]["mdl"].as<std::string>(), "TigoTell");
@@ -297,6 +298,8 @@ TEST(TigoMqttTest, SystemNodeAndTapDiscoverySchemas) {
 
   JsonObject sysCmps = sysDoc["cmps"].as<JsonObject>();
   ASSERT_EQ(sysCmps.size(), 6u);
+  for (JsonPair kv : sysCmps)
+    EXPECT_EQ(kv.value()["exp_aft"].as<int>(), 3 * 30 + 60) << kv.key().c_str();
 
   EXPECT_EQ(sysCmps["tigotell_aabbcc_total_power"]["dev_cla"].as<std::string>(),
             "power");
@@ -348,6 +351,9 @@ TEST(TigoMqttTest, SystemNodeAndTapDiscoverySchemas) {
 
   JsonObject n42Cmps = node42Doc["cmps"].as<JsonObject>();
   ASSERT_EQ(n42Cmps.size(), 7u);
+  EXPECT_TRUE(node42Doc["exp_aft"].isNull());
+  for (JsonPair kv : n42Cmps)
+    EXPECT_EQ(kv.value()["exp_aft"].as<int>(), 3 * 30 + 60) << kv.key().c_str();
   EXPECT_EQ(n42Cmps["tigotell_aabbcc_node_42_power"]["unit_of_meas"]
                 .as<std::string>(),
             "W");
@@ -399,6 +405,9 @@ TEST(TigoMqttTest, SystemNodeAndTapDiscoverySchemas) {
 
   JsonObject tap1Cmps = tap1Doc["cmps"].as<JsonObject>();
   ASSERT_EQ(tap1Cmps.size(), 7u);
+  EXPECT_TRUE(tap1Doc["exp_aft"].isNull());
+  for (JsonPair kv : tap1Cmps)
+    EXPECT_EQ(kv.value()["exp_aft"].as<int>(), 3 * 30 + 60) << kv.key().c_str();
   JsonObject onlineCmp = tap1Cmps["tigotell_aabbcc_tap_0001_online"];
   EXPECT_EQ(onlineCmp["p"].as<std::string>(), "binary_sensor");
   EXPECT_EQ(onlineCmp["dev_cla"].as<std::string>(), "connectivity");
